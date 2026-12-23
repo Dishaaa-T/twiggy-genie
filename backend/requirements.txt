@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+pydantic
+pydantic-settings
+python-dotenv
+pandas
+python-multipart
+pytest
+httpx
+PyJWT
+bcrypt
+email-validator
+mcp[cli]>=2.4,<3
+google-genai
