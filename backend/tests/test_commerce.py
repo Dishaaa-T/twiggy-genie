@@ -1,4 +1,7 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
+from uuid import uuid4
 
 from app.main import app
 from app.models import AppUser, Dish, Restaurant, UserAddress
@@ -6,6 +9,9 @@ from app.services.commerce import (
     ORDER_STATUS_SEQUENCE,
     calculate_eta,
     dish_allowed_for_profile,
+    validate_confirmation_state,
+    validate_confirmation_snapshot,
+    validate_high_value_confirmation,
 )
 
 
@@ -169,3 +175,75 @@ def test_commerce_routes_are_registered():
     assert "/api/orders" in paths
     assert "/api/orders/{order_id}/cancel" in paths
     assert "/api/orders/{order_id}/advance" in paths
+
+
+def test_high_value_order_requires_second_confirmation():
+    try:
+        validate_high_value_confirmation(Decimal("2001"), False)
+    except Exception as exc:
+        assert exc.status_code == 409
+        assert "above INR 2,000" in exc.detail
+    else:
+        raise AssertionError("High-value order was accepted without confirmation")
+
+
+def test_high_value_order_accepts_explicit_confirmation():
+    validate_high_value_confirmation(Decimal("2001"), True)
+
+
+def test_order_at_threshold_does_not_require_second_confirmation():
+    validate_high_value_confirmation(Decimal("2000"), False)
+
+
+def test_confirmation_state_rejects_other_user():
+    confirmation = SimpleNamespace(
+        user_id=uuid4(),
+        consumed_at=None,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+
+    try:
+        validate_confirmation_state(
+            confirmation=confirmation,
+            user_id=uuid4(),
+        )
+    except Exception as exc:
+        assert exc.status_code == 403
+    else:
+        raise AssertionError("Other user's confirmation was accepted")
+
+
+def test_confirmation_state_rejects_expired_or_reused_confirmation():
+    expired = SimpleNamespace(
+        user_id=uuid4(),
+        consumed_at=None,
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+    )
+    reused = SimpleNamespace(
+        user_id=expired.user_id,
+        consumed_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+
+    for confirmation in (expired, reused):
+        try:
+            validate_confirmation_state(
+                confirmation=confirmation,
+                user_id=confirmation.user_id,
+            )
+        except Exception as exc:
+            assert exc.status_code == 409
+        else:
+            raise AssertionError("Expired or reused confirmation was accepted")
+
+
+def test_confirmation_snapshot_rejects_cart_change():
+    try:
+        validate_confirmation_snapshot(
+            confirmation_snapshot={"items": [{"dish_id": "D0001"}]},
+            current_snapshot={"items": [{"dish_id": "D0002"}]},
+        )
+    except Exception as exc:
+        assert exc.status_code == 409
+    else:
+        raise AssertionError("Changed cart was accepted")

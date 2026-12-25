@@ -176,6 +176,9 @@ def preview_order_tool(
             estimated_delivery_minutes=confirmation.cart_snapshot[
                 "estimated_delivery_minutes"
             ],
+            requires_second_confirmation=confirmation.cart_snapshot[
+                "requires_second_confirmation"
+            ],
         )
     except (CommerceError, SQLAlchemyError) as exc:
         _raise_tool_error(exc)
@@ -185,10 +188,18 @@ def preview_order_tool(
 
 
 @mcp_server.tool(name="place_order")
-def place_order_tool(confirmation_id: UUID) -> OrderResponse:
+def place_order_tool(
+    confirmation_id: UUID,
+    high_value_confirmed: bool = False,
+) -> OrderResponse:
     try:
         user, db = _get_user()
-        order = place_confirmed_order(db, user, confirmation_id)
+        order = place_confirmed_order(
+            db,
+            user,
+            confirmation_id,
+            high_value_confirmed,
+        )
         return OrderResponse.model_validate(order)
     except (CommerceError, SQLAlchemyError) as exc:
         _raise_tool_error(exc)

@@ -71,10 +71,12 @@ class OrderPreviewResponse(BaseModel):
     distance_km: float | None = None
     travel_minutes: int
     eta_source: Literal["coordinates", "fallback"]
+    requires_second_confirmation: bool
 
 
 class OrderCreateRequest(BaseModel):
     address_id: UUID | None = None
+    high_value_confirmed: bool = False
 
 
 class OrderItemResponse(BaseModel):

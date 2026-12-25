@@ -48,6 +48,7 @@ def test_mcp_place_order_requires_confirmation_id():
 
     assert place_order.input_schema["required"] == ["confirmation_id"]
     assert place_order.input_schema["properties"]["confirmation_id"]["format"] == "uuid"
+    assert "high_value_confirmed" in place_order.input_schema["properties"]
 
 
 def test_confirmation_snapshot_is_stable():
@@ -70,6 +71,7 @@ def test_confirmation_snapshot_is_stable():
         "delivery_fee": "0",
         "total": "500",
         "estimated_delivery_minutes": 35,
+        "requires_second_confirmation": False,
     }
 
     snapshot = snapshot_from_preview(preview)

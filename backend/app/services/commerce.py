@@ -36,6 +36,7 @@ ORDER_STATUS_SEQUENCE = {
     "OUT_FOR_DELIVERY": "DELIVERED",
 }
 CANCELLABLE_STATUSES = {"PLACED", "ACCEPTED", "PREPARING"}
+HIGH_VALUE_THRESHOLD = Decimal("2000")
 
 
 class CommerceError(Exception):
@@ -60,6 +61,40 @@ def dish_allowed_for_profile(user: AppUser, dish: Dish) -> bool:
     user_allergens = normalize_allergens(user.allergens)
     dish_allergens = normalize_allergens(dish.allergens)
     return user_allergens.isdisjoint(dish_allergens)
+
+
+def validate_high_value_confirmation(
+    total: Decimal,
+    high_value_confirmed: bool,
+) -> None:
+    if total > HIGH_VALUE_THRESHOLD and not high_value_confirmed:
+        raise CommerceError(
+            409,
+            "Explicit confirmation is required for orders above INR 2,000",
+        )
+
+
+def validate_confirmation_state(
+    *,
+    confirmation: OrderConfirmation,
+    user_id: UUID,
+    now: datetime | None = None,
+) -> None:
+    if confirmation.user_id != user_id:
+        raise CommerceError(403, "Confirmation belongs to another user")
+    if confirmation.consumed_at is not None:
+        raise CommerceError(409, "Confirmation has already been consumed")
+    if confirmation.expires_at <= (now or datetime.now(timezone.utc)):
+        raise CommerceError(409, "Confirmation has expired")
+
+
+def validate_confirmation_snapshot(
+    *,
+    confirmation_snapshot: dict,
+    current_snapshot: dict,
+) -> None:
+    if current_snapshot != confirmation_snapshot:
+        raise CommerceError(409, "Cart has changed since preview")
 
 
 def haversine_km(
@@ -454,6 +489,7 @@ def build_preview(
         start=Decimal("0"),
     )
     delivery_fee = Decimal("0")
+    total = subtotal + delivery_fee
 
     return {
         "cart_id": cart.id,
@@ -464,11 +500,12 @@ def build_preview(
         "items": [cart_item_to_response(item) for item in items],
         "subtotal": subtotal,
         "delivery_fee": delivery_fee,
-        "total": subtotal + delivery_fee,
+        "total": total,
         "estimated_delivery_minutes": estimated_minutes,
         "distance_km": distance_km,
         "travel_minutes": travel_minutes,
         "eta_source": eta_source,
+        "requires_second_confirmation": total > HIGH_VALUE_THRESHOLD,
     }
 
 
@@ -489,6 +526,10 @@ def place_order(
         db,
         user,
         OrderPreviewRequest(address_id=payload.address_id),
+    )
+    validate_high_value_confirmation(
+        preview["total"],
+        payload.high_value_confirmed,
     )
     cart = db.scalar(select(Cart).where(Cart.id == preview["cart_id"]))
     if cart is None:
@@ -557,6 +598,9 @@ def snapshot_from_preview(preview: dict) -> dict:
         "estimated_delivery_minutes": preview[
             "estimated_delivery_minutes"
         ],
+        "requires_second_confirmation": preview[
+            "requires_second_confirmation"
+        ],
     }
 
 
@@ -587,6 +631,7 @@ def place_confirmed_order(
     db: Session,
     user: AppUser,
     confirmation_id: UUID,
+    high_value_confirmed: bool = False,
 ) -> Order:
     confirmation = db.scalar(
         select(OrderConfirmation)
@@ -595,12 +640,10 @@ def place_confirmed_order(
     )
     if confirmation is None:
         raise CommerceError(404, "Confirmation not found")
-    if confirmation.user_id != user.id:
-        raise CommerceError(403, "Confirmation belongs to another user")
-    if confirmation.consumed_at is not None:
-        raise CommerceError(409, "Confirmation has already been consumed")
-    if confirmation.expires_at <= datetime.now(timezone.utc):
-        raise CommerceError(409, "Confirmation has expired")
+    validate_confirmation_state(
+        confirmation=confirmation,
+        user_id=user.id,
+    )
 
     preview = build_preview(
         db,
@@ -608,10 +651,20 @@ def place_confirmed_order(
         OrderPreviewRequest(address_id=confirmation.cart_snapshot["address_id"]),
     )
     current_snapshot = snapshot_from_preview(preview)
-    if current_snapshot != confirmation.cart_snapshot:
-        raise CommerceError(409, "Cart has changed since preview")
+    validate_confirmation_snapshot(
+        confirmation_snapshot=confirmation.cart_snapshot,
+        current_snapshot=current_snapshot,
+    )
     if preview["total"] != confirmation.total:
         raise CommerceError(409, "Order total has changed since preview")
+    validate_high_value_confirmation(
+        confirmation.total,
+        high_value_confirmed
+        or not confirmation.cart_snapshot.get(
+            "requires_second_confirmation",
+            False,
+        ),
+    )
 
     cart = db.scalar(
         select(Cart).where(

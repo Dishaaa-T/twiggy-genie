@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/genie", tags=["genie"])
 _agent = GeminiAgent(
     api_key=settings.gemini_api_key,
     model=settings.gemini_model,
+    fallback_model=settings.gemini_fallback_model,
 )
 
 

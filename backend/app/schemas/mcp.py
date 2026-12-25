@@ -45,10 +45,18 @@ class ConfirmationResponse(BaseModel):
     delivery_fee: Decimal
     total: Decimal
     estimated_delivery_minutes: int
+    requires_second_confirmation: bool
 
 
 class PlaceOrderInput(BaseModel):
     confirmation_id: UUID
+    high_value_confirmed: bool = Field(
+        default=False,
+        description=(
+            "Set true only after the user explicitly confirms an order "
+            "whose total exceeds INR 2,000."
+        ),
+    )
 
 
 class OrderIdInput(BaseModel):
