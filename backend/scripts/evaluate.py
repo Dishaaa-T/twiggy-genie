@@ -101,7 +101,7 @@ async def _run_intent(
                         "\n".join(data_lines),
                     )
                 )
-    except Exception as exc:
+    except (httpx.HTTPError, json.JSONDecodeError) as exc:
         events.append(
             {
                 "type": "error",

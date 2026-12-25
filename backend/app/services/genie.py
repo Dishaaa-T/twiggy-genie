@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError, ServerError
+import httpx2
 from mcp.server.mcpserver.exceptions import MCPServerError
 
 from app.config import settings
@@ -560,6 +561,11 @@ class GeminiAgent:
                     "Gemini is temporarily unavailable due to high demand. "
                     "Please retry in a moment."
                 ),
+            }
+        except httpx2.TimeoutException:
+            yield {
+                "type": "error",
+                "message": "Gemini request timed out. Please retry.",
             }
         except (APIError, TypeError, ValueError):
             yield {"type": "error", "message": "Gemini request failed"}
