@@ -9,6 +9,7 @@ import { Landing } from './pages/Landing'
 import { OrderConfirmationPage } from './pages/OrderConfirmation'
 import { OrdersPage } from './pages/Orders'
 import { ProfilePage } from './pages/Profile'
+import { RegisterPage } from './pages/Register'
 import { RestaurantPage } from './pages/Restaurant'
 import './App.css'
 
@@ -20,7 +21,7 @@ function App() {
           <Route element={<Layout />}>
             <Route index element={<Landing />} />
             <Route path="/login" element={<AuthPage mode="login" />} />
-            <Route path="/register" element={<AuthPage mode="register" />} />
+            <Route path="/register" element={<RegisterPage />} />
             <Route path="/restaurants" element={<DiscoveryPage />} />
             <Route path="/restaurants/:id" element={<RestaurantPage />} />
             <Route element={<ProtectedRoute />}>

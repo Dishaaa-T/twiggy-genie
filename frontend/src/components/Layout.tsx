@@ -23,13 +23,37 @@ export function Layout() {
               </button>
             </>
           )}
-          {!token && <NavLink to="/login">Sign in</NavLink>}
+          {!token && (
+            <>
+              <NavLink to="/login">Sign in</NavLink>
+              <NavLink className="nav-register" to="/register">
+                Register / Get Started
+              </NavLink>
+            </>
+          )}
         </nav>
       </header>
       <main>
         <Outlet />
       </main>
-      <footer>AI-assisted ordering. Every order requires backend validation.</footer>
+      <footer className="site-footer">
+        <div>
+          <span className="brand footer-brand">
+            <span className="brand-mark">TG</span>
+            <span>Twiggy Genie</span>
+          </span>
+          <p>
+            AI-assisted food ordering with backend validation, dietary safety,
+            and explicit confirmation.
+          </p>
+        </div>
+        <div className="footer-links">
+          <NavLink to="/restaurants">Restaurants</NavLink>
+          <NavLink to="/genie">Meet Genie AI</NavLink>
+          <NavLink to="/register">Get Started</NavLink>
+        </div>
+        <small>© {new Date().getFullYear()} Twiggy Genie</small>
+      </footer>
     </div>
   )
 }
